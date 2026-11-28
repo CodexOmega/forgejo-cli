@@ -8,7 +8,7 @@ steps:
     commands:
       - rustup target add x86_64-unknown-linux-gnu
       - cargo build --target=x86_64-unknown-linux-gnu --release --features update-check
-      - strip target/x86_64-unknown-linux-gnu/release/fj
+      - strip target/x86_64-unknown-linux-gnu/release/forgejo-cli
   compile-linux-aarch64:
     image: rust:latest
     environment:
@@ -19,7 +19,7 @@ steps:
       - apt update
       - apt install gcc-aarch64-linux-gnu -y
       - cargo build --target=aarch64-unknown-linux-gnu --release --features update-check,git2/vendored-openssl
-      - aarch64-linux-gnu-strip target/aarch64-unknown-linux-gnu/release/fj
+      - aarch64-linux-gnu-strip target/aarch64-unknown-linux-gnu/release/forgejo-cli
   compile-windows:
     image: rust:latest
     environment:
@@ -29,15 +29,19 @@ steps:
       - apt update
       - apt install gcc-mingw-w64-x86-64 -y
       - cargo build --target=x86_64-pc-windows-gnu --release --features update-check
-      - strip target/x86_64-pc-windows-gnu/release/fj.exe
+      - strip target/x86_64-pc-windows-gnu/release/forgejo-cli.exe
   create-archives:
     image: code.cartoon-aa.xyz/ci/alpine-zip:3.22
     commands:
+      # Ship the `fj` alias next to `forgejo-cli`, like the Windows installer.
       - cd target/x86_64-pc-windows-gnu/release
-      - zip ../../../forgejo-cli-x86_64-windows.zip fj.exe
+      - cp forgejo-cli.exe fj.exe
+      - zip ../../../forgejo-cli-x86_64-windows.zip forgejo-cli.exe fj.exe
       - cd ../../..
-      - tar -czf forgejo-cli-x86_64-linux.tar.gz -C target/x86_64-unknown-linux-gnu/release fj
-      - tar -czf forgejo-cli-aarch64-linux.tar.gz -C target/aarch64-unknown-linux-gnu/release fj
+      - cp target/x86_64-unknown-linux-gnu/release/forgejo-cli target/x86_64-unknown-linux-gnu/release/fj
+      - tar -czf forgejo-cli-x86_64-linux.tar.gz -C target/x86_64-unknown-linux-gnu/release forgejo-cli fj
+      - cp target/aarch64-unknown-linux-gnu/release/forgejo-cli target/aarch64-unknown-linux-gnu/release/fj
+      - tar -czf forgejo-cli-aarch64-linux.tar.gz -C target/aarch64-unknown-linux-gnu/release forgejo-cli fj
   publish-container:
     image: code.cartoon-aa.xyz/ci/plugin-kaniko:2.1.0
     settings:
@@ -56,9 +60,10 @@ steps:
         from_secret: token
     commands:
       - export FORGE_HOST=$(echo $CI_FORGE_URL | sed -E 's_^https?://__')
-      - fj --host $CI_FORGE_URL auth add-token $TOKEN
+      # `fj` is provided by the container image (upstream's, or this fork's
+      # Dockerfile, which symlinks it to forgejo-cli).
+      - fj --host $CI_FORGE_URL auth add-token --force $TOKEN
       - fj release --repo $CI_REPO_URL asset create $CI_COMMIT_TAG forgejo-cli-x86_64-windows.zip
       - fj release --repo $CI_REPO_URL asset create $CI_COMMIT_TAG forgejo-cli-x86_64-linux.tar.gz
       - fj release --repo $CI_REPO_URL asset create $CI_COMMIT_TAG forgejo-cli-aarch64-linux.tar.gz
       - fj auth logout $FORGE_HOST
-

@@ -1,0 +1,36 @@
+# Builds the Windows installer (setup .exe) and attaches it to the release.
+#
+# Requires a Woodpecker agent with:
+#   - WOODPECKER_PLATFORM=windows/amd64
+#   - Rust stable with the MSVC target, plus Visual Studio Build Tools
+#   - git
+#   - Inno Setup 6 (ISCC.exe on PATH, or in its default install location)
+#
+# The Linux pipeline in `publish.yml` builds the plain archives. This pipeline
+# adds the installer, which needs a Windows host for Inno Setup.
+#
+# `image:` is required by the config schema but ignored by the Windows local
+# backend, where steps run directly on the agent.
+
+labels:
+  platform: windows/amd64
+
+when:
+  - event: tag
+  - event: manual
+
+steps:
+  build-installer:
+    image: mcr.microsoft.com/windows/servercore:ltsc2022
+    environment:
+      BUILD_TYPE: "release ci"
+    commands:
+      - powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
+
+  publish-assets:
+    image: mcr.microsoft.com/windows/servercore:ltsc2022
+    environment:
+      TOKEN:
+        from_secret: token
+    commands:
+      - powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-windows.ps1

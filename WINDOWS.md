@@ -45,7 +45,10 @@ On your Forgejo instance, open **Settings → Applications** and create an acces
 token with these scopes:
 
 - `write:repository` — required for pushing and for repository operations
-- `read:user` — used by `auth status` and `whoami`
+- `read:user` — used by `whoami` and other read-only commands
+
+`auth status` reads only the local token store and git config; it makes no API
+call.
 
 ### 2. Store the token
 
@@ -145,6 +148,24 @@ notepad $PROFILE
 cmd.exe users can generate a completion file for their shell with
 `forgejo-cli completion bash` inside Git Bash, or skip completions entirely.
 (Note: the PowerShell generator is spelled `power-shell` on the command line.)
+
+## Upgrading and uninstalling
+
+To upgrade, run the newer setup executable. It reuses the same install directory,
+replaces the binaries, and leaves your tokens and git config untouched. Close any
+open terminal first, or the running `forgejo-cli.exe` may block the replace.
+
+To uninstall, open **Settings → Apps → Installed apps → Forgejo CLI → Uninstall**,
+or run:
+
+```
+"C:\Program Files\Forgejo CLI\unins000.exe" /VERYSILENT
+```
+
+The uninstaller removes the install directory, the `fj` alias, the Start Menu
+entries, and the PATH entry it added. It deliberately keeps
+`%APPDATA%\forgejo-cli` so a reinstall does not lose your logins; delete that
+directory yourself if you want a clean slate.
 
 ## Where settings live
 

@@ -43,8 +43,18 @@ try {
     $completions = Join-Path $root "completions"
     New-Item -ItemType Directory -Force $completions | Out-Null
 
+    # The generator is spelled `power-shell` by clap.
     & $exe completion power-shell | Set-Content -Path (Join-Path $completions "forgejo-cli.ps1") -Encoding utf8
+    if ($LASTEXITCODE -ne 0) { throw "completion power-shell failed" }
     & $exe completion bash | Set-Content -Path (Join-Path $completions "forgejo-cli.bash") -Encoding utf8
+    if ($LASTEXITCODE -ne 0) { throw "completion bash failed" }
+
+    foreach ($file in "forgejo-cli.ps1", "forgejo-cli.bash") {
+        $path = Join-Path $completions $file
+        if (-not (Test-Path $path) -or (Get-Item $path).Length -eq 0) {
+            throw "Completion file $path is missing or empty"
+        }
+    }
 
     if ($NoInstaller) {
         Write-Host "Skipping installer (-NoInstaller)"

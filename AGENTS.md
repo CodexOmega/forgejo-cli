@@ -46,7 +46,7 @@ Out of scope unless explicitly requested:
 | `localization/en-US/messages.ftl` | canonical user-facing strings, embedded via `include_str!` |
 | `localization/<lang>/messages.ftl` | translations, gated behind `locale.<lang>` Cargo features |
 | `installer/installer.iss` | Inno Setup script (new) |
-| `.woodpecker/` | upstream CI; keep it working |
+| `.woodpecker/` | upstream CI; keep it working (`publish.yml` builds the archives, `windows-installer.yml` builds the installer on a Windows agent) |
 
 ## 4. Toolchain
 
@@ -149,7 +149,7 @@ Flow:
 5. OAuth tokens are refreshed when expired (upstream refreshes 60s early), then persisted atomically.
 6. `auth status` reports host, auth type, expiry, and whether the git helper is configured. It must never print the token.
 
-Required PAT scopes: `write:repository` (plus `read:user` for `auth status`).
+Required PAT scopes: `write:repository` (plus `read:user` for `whoami`). `auth status` is local-only and never calls the API.
 
 ## 10. Installer rules
 

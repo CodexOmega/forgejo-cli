@@ -39,6 +39,18 @@ Pre-built binaries are also available for `x86_64` Windows and `x86_64` & `aarch
 
 See [the wiki page on installation](https://codeberg.org/forgejo-contrib/forgejo-cli/wiki/Installation) for more options.
 
+### Building
+
+On Windows, one command builds the binary, shell completions, the installer, and
+`SHA256SUMS`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+```
+
+See [RELEASE.md](RELEASE.md) for prerequisites, the CI pipelines, signing, and
+the manual install checklist.
+
 ### Licensing
 
 This project is licensed under either
