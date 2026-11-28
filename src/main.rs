@@ -36,7 +36,7 @@ pub const USER_AGENT: &str = concat!(
 );
 
 #[derive(Parser, Debug)]
-#[clap(disable_help_subcommand = true)]
+#[clap(disable_help_subcommand = true, version)]
 pub struct App {
     #[clap(long, short = 'H', global = true)]
     host: Option<String>,

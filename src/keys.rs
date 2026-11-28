@@ -30,7 +30,7 @@ impl KeyInfo {
         let this = match json {
             Ok(x) => {
                 ftl_eprintln!("msg-old-key-file-read");
-                serde_json::from_slice::<Self>(&x)?
+                serde_json::from_slice::<Self>(strip_bom(&x))?
             }
             Err(e) if e.kind() == ErrorKind::NotFound => {
                 return Ok(Self::default());
@@ -53,7 +53,7 @@ impl KeyInfo {
             .join("keys.json");
         let json = tokio::fs::read(path.as_path()).await;
         let this = match json {
-            Ok(x) => serde_json::from_slice::<Self>(&x)?,
+            Ok(x) => serde_json::from_slice::<Self>(strip_bom(&x))?,
             Err(e) if e.kind() == ErrorKind::NotFound => {
                 KeyInfo::load_fallback(path.as_path()).await?
             }
@@ -66,12 +66,23 @@ impl KeyInfo {
         let json = serde_json::to_vec_pretty(self)?;
         let dirs = directories::ProjectDirs::from("", "forgejo-cli", "forgejo-cli")
             .ok_or_else(|| ftl_eyre!("msg-project-dir-not-found"))?;
-        let path = dirs.data_dir();
+        let dir = dirs.data_dir();
 
-        tokio::fs::create_dir_all(path).await?;
+        tokio::fs::create_dir_all(dir).await?;
+
+        // Write to a temp file in the same directory, then rename over the
+        // original. `std::fs::rename` maps to MoveFileExW(MOVEFILE_REPLACE_EXISTING)
+        // on Windows, so concurrent readers either see the old or the new file,
+        // never a truncated one.
+        let final_path = dir.join("keys.json");
+        let tmp_path = dir.join(format!(
+            ".keys.json.tmp.{}.{:016x}",
+            std::process::id(),
+            rand::random::<u64>()
+        ));
 
         let mut options = std::fs::OpenOptions::new();
-        options.create(true).write(true).truncate(true);
+        options.create_new(true).write(true);
 
         #[cfg(unix)]
         {
@@ -79,18 +90,57 @@ impl KeyInfo {
             options.mode(0o600);
         }
 
-        let mut file = tokio::fs::OpenOptions::from(options)
-            .open(path.join("keys.json"))
-            .await?;
-        file.write_all(&json).await?;
+        let write_result = async {
+            let mut file = tokio::fs::OpenOptions::from(options)
+                .open(&tmp_path)
+                .await?;
+            file.write_all(&json).await?;
+            file.sync_all().await?;
+            drop(file);
+            tokio::fs::rename(&tmp_path, &final_path).await?;
+            Ok::<(), std::io::Error>(())
+        }
+        .await;
+
+        if let Err(err) = write_result {
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+            return Err(err.into());
+        }
 
         Ok(())
     }
 
+    /// Find the stored key that a `host[:port][/subpath]` value refers to.
+    ///
+    /// Keys in `keys.json` are produced by `crate::host_name()` and may carry a
+    /// trailing slash. Prefer an exact match after normalizing, then the
+    /// longest key that matches on a path boundary.
+    pub fn lookup_login_key(&self, needle: &str) -> Option<&str> {
+        let needle = normalize_host_key(needle);
+
+        if let Some((key, _)) = self
+            .hosts
+            .iter()
+            .find(|(key, _)| normalize_host_key(key) == needle)
+        {
+            return Some(key.as_str());
+        }
+
+        self.hosts
+            .keys()
+            .filter(|key| {
+                let key = normalize_host_key(key);
+                needle.len() > key.len()
+                    && needle.starts_with(key)
+                    && needle.as_bytes().get(key.len()) == Some(&b'/')
+            })
+            .max_by_key(|key| key.len())
+            .map(|key| key.as_str())
+    }
+
     pub fn get_login(&mut self, url: &Url) -> Option<&mut LoginInfo> {
-        let host = crate::host_name(url);
-        let login_info = self.hosts.get_mut(host)?;
-        Some(login_info)
+        let key = self.lookup_login_key(crate::host_name(url))?.to_owned();
+        self.hosts.get_mut(&key)
     }
 
     pub async fn get_api(&mut self, url: &Url) -> eyre::Result<Forgejo> {
@@ -109,7 +159,14 @@ impl KeyInfo {
     }
 
     pub fn deref_alias(&self, url: url::Url) -> url::Url {
-        match self.aliases.get(crate::host_name(&url)) {
+        let host = normalize_host_key(crate::host_name(&url));
+        let replacement = self
+            .aliases
+            .iter()
+            .find(|(key, _)| normalize_host_key(key) == host)
+            .map(|(_, replacement)| replacement);
+
+        match replacement {
             Some(replacement) => {
                 let s = format!(
                     "{}{}{}",
@@ -137,8 +194,33 @@ pub enum LoginInfo {
     },
 }
 
+/// Strip a trailing `/` so keys produced from `https://host` and
+/// `https://host/` compare equal.
+pub fn normalize_host_key(key: &str) -> &str {
+    key.trim_end_matches('/')
+}
+
+/// Windows editors and PowerShell 5.1's `-Encoding utf8` prepend a UTF-8 BOM,
+/// which `serde_json` rejects. Accept both forms.
+fn strip_bom(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes)
+}
+
 impl LoginInfo {
-    async fn refresh(&mut self, url: &Url) -> eyre::Result<bool> {
+    pub fn token(&self) -> &str {
+        match self {
+            LoginInfo::Application { token } | LoginInfo::OAuth { token, .. } => token,
+        }
+    }
+
+    pub fn expires_at(&self) -> Option<time::OffsetDateTime> {
+        match self {
+            LoginInfo::OAuth { expires_at, .. } => Some(*expires_at),
+            LoginInfo::Application { .. } => None,
+        }
+    }
+
+    pub(crate) async fn refresh(&mut self, url: &Url) -> eyre::Result<bool> {
         if let LoginInfo::OAuth {
             token,
             refresh_token,
@@ -183,5 +265,79 @@ impl LoginInfo {
                 Ok(api)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn login(token: &str) -> LoginInfo {
+        LoginInfo::Application {
+            token: token.to_owned(),
+        }
+    }
+
+    #[test]
+    fn exact_match_ignores_trailing_slash() {
+        let mut keys = KeyInfo::default();
+        keys.hosts.insert("git.example.com/".into(), login("a"));
+
+        assert_eq!(
+            keys.lookup_login_key("git.example.com"),
+            Some("git.example.com/")
+        );
+        assert_eq!(
+            keys.lookup_login_key("git.example.com/"),
+            Some("git.example.com/")
+        );
+    }
+
+    #[test]
+    fn subpath_matches_only_on_a_path_boundary() {
+        let mut keys = KeyInfo::default();
+        keys.hosts
+            .insert("git.example.com:3000/forgejo/".into(), login("a"));
+
+        assert_eq!(
+            keys.lookup_login_key("git.example.com:3000/forgejo/owner/repo"),
+            Some("git.example.com:3000/forgejo/")
+        );
+        assert_eq!(
+            keys.lookup_login_key("git.example.com:3000/forgejo2/owner/repo"),
+            None
+        );
+    }
+
+    #[test]
+    fn longest_prefix_wins() {
+        let mut keys = KeyInfo::default();
+        keys.hosts.insert("git.example.com/".into(), login("a"));
+        keys.hosts
+            .insert("git.example.com/team/".into(), login("b"));
+
+        assert_eq!(
+            keys.lookup_login_key("git.example.com/team/repo"),
+            Some("git.example.com/team/")
+        );
+        assert_eq!(
+            keys.lookup_login_key("git.example.com/other/repo"),
+            Some("git.example.com/")
+        );
+    }
+
+    #[test]
+    fn unrelated_host_does_not_match() {
+        let mut keys = KeyInfo::default();
+        keys.hosts.insert("git.example.com/".into(), login("a"));
+
+        assert_eq!(keys.lookup_login_key("evil.example.com/repo"), None);
+    }
+
+    #[test]
+    fn bom_is_stripped() {
+        let bytes = b"\xEF\xBB\xBF{\"hosts\":{}}";
+        assert_eq!(strip_bom(bytes), b"{\"hosts\":{}}");
+        assert_eq!(strip_bom(b"{}"), b"{}");
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "forgejo-cli"
-version = "0.7.0"
+version = "0.7.0+win.1"
 edition = "2024"
 license = "Apache-2.0 OR MIT"
 repository = "https://codeberg.org/forgejo-contrib/forgejo-cli/"
@@ -18,7 +18,7 @@ bin-dir = "{ bin }{ binary-ext }"
 pkg-fmt = "zip"
 
 [[bin]]
-name = "fj"
+name = "forgejo-cli"
 path = "src/main.rs"
 
 [features]

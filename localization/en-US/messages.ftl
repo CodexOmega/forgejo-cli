@@ -22,10 +22,10 @@ help-cmd-auth-login-long =
 
     Opens an auth page in your browser
 msg-auth-login-oauth_unsupported =
-  Your installation of fj doesn't support `login` for {$host_domain}
+  Your installation of forgejo-cli doesn't support `login` for {$host_domain}
 
   Please visit {$applications_url}
-  to create a token, and use it to log in with `fj auth add-key`
+  to create a token, and use it to log in with `forgejo-cli auth add-token`
 msg-auth-login-canceled = Login canceled
 msg-auth-login-browser_success = Authenticated! Close this tab and head back to your terminal.
 msg-auth-login-browser_failure = Failed to authenticate.
@@ -45,13 +45,44 @@ help-cmd-auth-add_token = Add an application token for an instance
 help-cmd-auth-add_token-long =
     Add an application token for an instance
 
-    Use this if `fj auth login` doesn't work.
+    Use this if `forgejo-cli auth login` doesn't work.
 help-arg-auth-add_token-token = The key to add. If not present, the key will be read in from stdin
+help-arg-auth-add_token-force = Replace the token if one is already stored for this host
 msg-auth-add_token-prompt = new key:
-msg-auth-add_token-already_exists = key for {$host} already exists
+msg-auth-add_token-success = stored token for {$host}
+msg-auth-add_token-already_exists = key for {$host} already exists (use --force to replace it)
 
 help-cmd-auth-list = List all instances you're currently logged into
 msg-auth-list-none = No logins.
+
+help-cmd-auth-setup_git = Configure git to use your Forgejo credentials
+help-cmd-auth-setup_git-long =
+    Configure git to use your Forgejo credentials
+
+    Writes a credential helper to your git config so that plain
+    `git clone`, `git push`, and `git pull` work over HTTPS.
+help-arg-auth-setup_git-local = Write to the current repository's git config instead of the global config
+help-arg-auth-setup_git-unset = Remove the credential helper instead of adding it
+msg-auth-setup_git-success = configured git credential helper for {$host}
+msg-auth-setup_git-unset = removed git credential helper for {$host}
+msg-auth-setup_git-not_configured = git credential helper was not configured for {$host}
+msg-auth-git-not_found = failed to run git
+msg-auth-git-refresh_failed = could not refresh token for {$host}: {$error}
+
+help-cmd-auth-status = Show authentication status
+help-cmd-auth-status-long =
+    Show authentication status
+
+    Lists configured hosts, the auth method, and whether git is
+    configured to use the stored credentials.
+msg-auth_status-host = {$host}
+msg-auth_status-token = auth: personal access token
+msg-auth_status-oauth = auth: OAuth (expires {$expires})
+msg-auth_status-git-yes = git: credential helper configured
+msg-auth_status-git-no = git: credential helper not configured (run `forgejo-cli auth setup-git`)
+msg-auth_status-git-unknown = git: unable to read git config
+
+help-cmd-auth-git_credential = Git credential protocol helper (internal)
 
 help-cmd-actions-tasks = List the tasks on a repo
 help-arg-actions-tasks-page = The page to show. One page always includes up to 20 tasks
