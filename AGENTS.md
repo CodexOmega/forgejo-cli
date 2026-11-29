@@ -23,7 +23,7 @@ Verified on the build host:
 | `fj.exe` | hardlink to `forgejo-cli.exe` (`fsutil hardlink list` confirms) |
 | System PATH | entry present, value kind still `ExpandString` |
 | Start Menu | Help, website, Uninstall |
-| `forgejo-cli --version` | `0.7.0+win.1` |
+| `forgejo-cli --version` | `0.7.0+win.2` |
 | Fresh-PATH resolution | both `forgejo-cli` and `fj` resolve |
 
 Current artifacts (rebuild to refresh hashes):
