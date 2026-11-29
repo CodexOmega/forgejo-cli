@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::{
-    ftl_eprintln, ftl_eyre, ftl_format, ftl_println, ftl_readline, h, lh,
-    keys::{normalize_host_key, LoginInfo},
+    ftl_eprintln, ftl_eyre, ftl_format, ftl_println, ftl_readline, h,
+    keys::{LoginInfo, normalize_host_key},
+    lh,
 };
 
 #[derive(Subcommand, Clone, Debug)]
@@ -412,66 +413,6 @@ fn git_helper_state(host: &str) -> Option<bool> {
     Some(false)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn request(lines: &[&str]) -> CredentialRequest {
-        let mut request = CredentialRequest::default();
-        for line in lines {
-            request.apply_line(line);
-        }
-        request
-    }
-
-    #[test]
-    fn parses_standard_credential_input() {
-        let request = request(&[
-            "protocol=https",
-            "host=git.example.com",
-            "path=owner/repo.git",
-            "",
-        ]);
-        assert_eq!(request.protocol.as_deref(), Some("https"));
-        assert_eq!(request.host.as_deref(), Some("git.example.com"));
-        assert_eq!(request.path.as_deref(), Some("owner/repo.git"));
-    }
-
-    #[test]
-    fn url_line_sets_host_and_port() {
-        let request = request(&["url=https://git.example.com:3000/forgejo/owner/repo.git"]);
-        assert_eq!(request.protocol.as_deref(), Some("https"));
-        assert_eq!(request.host.as_deref(), Some("git.example.com:3000"));
-        assert_eq!(request.path.as_deref(), Some("forgejo/owner/repo.git"));
-    }
-
-    #[test]
-    fn needle_includes_subpath_and_drops_dot_git() {
-        assert_eq!(
-            credential_needle("git.example.com:3000", Some("forgejo/owner/repo.git")),
-            "git.example.com:3000/forgejo/owner/repo"
-        );
-        assert_eq!(
-            credential_needle("git.example.com", None),
-            "git.example.com"
-        );
-        assert_eq!(
-            credential_needle("git.example.com", Some("/")),
-            "git.example.com"
-        );
-    }
-
-    #[test]
-    fn recognizes_our_helper() {
-        assert!(is_our_helper(
-            "!\"C:/Program Files/Forgejo CLI/forgejo-cli.exe\" auth git-credential"
-        ));
-        assert!(is_our_helper("!\"C:/x/fj.exe\" auth git-credential"));
-        assert!(!is_our_helper("manager"));
-        assert!(!is_our_helper("!\"C:/x/other.exe\" auth something-else"));
-    }
-}
-
 pub async fn get_client_info_for(url: &url::Url) -> eyre::Result<Option<String>> {
     let host = crate::host_name(url);
     let host = host.strip_suffix("/").unwrap_or(host);
@@ -719,4 +660,64 @@ async fn get_instance_ssh_url(api: forgejo_api::Forgejo) -> Option<url::Url> {
     let ssh_url = results.data?.pop()?.ssh_url?;
     let (instance_ssh_url, _) = crate::repo::url_strip_repo_name(ssh_url).ok()?;
     Some(instance_ssh_url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(lines: &[&str]) -> CredentialRequest {
+        let mut request = CredentialRequest::default();
+        for line in lines {
+            request.apply_line(line);
+        }
+        request
+    }
+
+    #[test]
+    fn parses_standard_credential_input() {
+        let request = request(&[
+            "protocol=https",
+            "host=git.example.com",
+            "path=owner/repo.git",
+            "",
+        ]);
+        assert_eq!(request.protocol.as_deref(), Some("https"));
+        assert_eq!(request.host.as_deref(), Some("git.example.com"));
+        assert_eq!(request.path.as_deref(), Some("owner/repo.git"));
+    }
+
+    #[test]
+    fn url_line_sets_host_and_port() {
+        let request = request(&["url=https://git.example.com:3000/forgejo/owner/repo.git"]);
+        assert_eq!(request.protocol.as_deref(), Some("https"));
+        assert_eq!(request.host.as_deref(), Some("git.example.com:3000"));
+        assert_eq!(request.path.as_deref(), Some("forgejo/owner/repo.git"));
+    }
+
+    #[test]
+    fn needle_includes_subpath_and_drops_dot_git() {
+        assert_eq!(
+            credential_needle("git.example.com:3000", Some("forgejo/owner/repo.git")),
+            "git.example.com:3000/forgejo/owner/repo"
+        );
+        assert_eq!(
+            credential_needle("git.example.com", None),
+            "git.example.com"
+        );
+        assert_eq!(
+            credential_needle("git.example.com", Some("/")),
+            "git.example.com"
+        );
+    }
+
+    #[test]
+    fn recognizes_our_helper() {
+        assert!(is_our_helper(
+            "!\"C:/Program Files/Forgejo CLI/forgejo-cli.exe\" auth git-credential"
+        ));
+        assert!(is_our_helper("!\"C:/x/fj.exe\" auth git-credential"));
+        assert!(!is_our_helper("manager"));
+        assert!(!is_our_helper("!\"C:/x/other.exe\" auth something-else"));
+    }
 }
