@@ -8,6 +8,7 @@ Branch `windows`, based on upstream `v0.7.0`. Substantive commits:
 
 - Windows fork: installer, git credential helper, atomic token store
 - Windows installer pipeline and release docs
+- Windows icon assets embedded in the executable and used by the installer
 - docs/formatting commit that added this status section and moved the `auth.rs`
   tests to the end of the file
 
@@ -23,7 +24,8 @@ Verified on the build host:
 | `fj.exe` | hardlink to `forgejo-cli.exe` (`fsutil hardlink list` confirms) |
 | System PATH | entry present, value kind still `ExpandString` |
 | Start Menu | Help, website, Uninstall |
-| `forgejo-cli --version` | `0.7.0+win.2` |
+| Icons | `forgejo-cli.exe` resource, setup exe, shortcuts, uninstaller |
+| `forgejo-cli --version` | `0.7.0+win.3` |
 | Fresh-PATH resolution | both `forgejo-cli` and `fj` resolve |
 
 Current artifacts (rebuild to refresh hashes):
@@ -86,6 +88,7 @@ Out of scope unless explicitly requested:
 | `localization/en-US/messages.ftl` | canonical user-facing strings, embedded via `include_str!` |
 | `localization/<lang>/messages.ftl` | translations, gated behind `locale.<lang>` Cargo features |
 | `installer/installer.iss` | Inno Setup script: files, PATH, `fj` hardlink, Start Menu, uninstall |
+| `icons/` | `logo.svg` source plus generated `forgejo-cli.ico`/`.png` and wizard art; `make-icons.py` regenerates them |
 | `scripts/build.ps1` | one-shot build: tests, binary, completions, installer, `SHA256SUMS` |
 | `scripts/smoke-test.ps1` | end-to-end auth test with a throwaway `keys.json` and git config |
 | `scripts/publish-windows.ps1` | uploads installer + checksums to a release (CI) |
@@ -221,6 +224,8 @@ Implemented in `installer/installer.iss` (Inno Setup 6.3+; tested with 6.7.3).
 
 - `AppName=Forgejo CLI`, `DefaultDirName={autopf}\Forgejo CLI`, `PrivilegesRequired=admin`, `ArchitecturesAllowed=x64compatible`, `ArchitecturesInstallIn64BitMode=x64compatible`, `WizardStyle=modern`.
 - `AppId={{6F0F3C1E-7B2A-4C55-9A3E-2D9B1F4C8E11}` — keep it stable so upgrades replace in place instead of stacking installs.
+- Icons come from `icons\`: `SetupIconFile` (setup exe), `WizardImageFile`/`WizardSmallImageFile` (modern wizard), and the icon embedded in `forgejo-cli.exe`. `UninstallDisplayIcon` points at `{app}\forgejo-cli.exe`, so the uninstaller entry and the uninstaller binary both use the same artwork. Shortcuts inherit the target's icon, so no `IconFilename` overrides are needed.
+- The exe icon and version info are embedded by `build.rs` through `winresource`, a target-scoped build-dependency (`[target.'cfg(windows)'.build-dependencies]`). `winresource` locates `rc.exe` via the Windows SDK registry keys, so a plain PowerShell session works; a failure only prints a `cargo::warning` instead of breaking `cargo test`. The embed is `#[cfg(windows)]` (build host), so cross-compiling to Windows from Linux ships without an icon.
 - Install: `forgejo-cli.exe`, `fj.exe` (hardlink, `CopyFile` fallback), `LICENSE-APACHE`, `LICENSE-MIT`, `WINDOWS.md`, `completions\forgejo-cli.ps1`. `LicenseFile` is `LICENSE-MIT`.
 - PATH: `[Tasks] addtopath` (default on) plus `ChangesEnvironment=yes`. Read with `RegQueryStringValue`, append only if `PathContains` is false, write with `RegWriteExpandStringValue` so the value stays `REG_EXPAND_SZ`. Inno expands variables on read; do **not** use `RegWriteStringValue`, which silently converts PATH to `REG_SZ`.
 - Inno Pascal Script has no `Pointer` type: do not call `RegGetValueW` directly. Use the built-in registry functions.
@@ -355,6 +360,8 @@ Inno Setup:
 - `RegQueryStringValue` expands `%VAR%` on read. Writing back with `RegWriteExpandStringValue` keeps the value `REG_EXPAND_SZ`; `RegWriteStringValue` would downgrade it to `REG_SZ`.
 - `FileCopy` is deprecated in 6.7; use `CopyFile`.
 - `VersionInfoVersion` needs four components: `0.7.0` fails, `0.7.0.0` works.
+- `WizardImageFile` (164×314) and `WizardSmallImageFile` (55×55) accept PNG with an alpha channel; the modern wizard shows the transparent background correctly, so the same artwork works in light and dark mode.
+- `SetupIconFile` also becomes the icon of the generated `unins000.exe` and the Add/Remove Programs entry uses `UninstallDisplayIcon`.
 - Docs are embedded via `[Files]`, so rebuild the setup after editing them. Verify by comparing the installed file size to the source.
 - Reinstalling over the same `AppId` is the upgrade test: PATH must still have exactly one entry and the uninstall list exactly one entry.
 
@@ -363,6 +370,12 @@ clap / Rust:
 - The completion shell name is `power-shell`, not `powershell`.
 - `#[clap(version)]` adds `--version`; the `version` subcommand still exists.
 - `cargo build` with `[[bin]] name = "forgejo-cli"` produces no `fj` binary. The installer and release archives must add the alias.
+
+Icons:
+
+- `python icons/make-icons.py` regenerates `forgejo-cli.ico`, `forgejo-cli.png`, and the two wizard PNGs from `logo.svg`. It needs Pillow (`pip install pillow`) and Microsoft Edge, used as a headless SVG rasterizer. The generated files are committed; neither the build script nor CI runs Python.
+- The `.ico` carries 16–256 px entries. Explorer picks the closest size, so keep the artwork legible at 16 px (the current glyph is).
+- Resource versions map `0.7.0+win.3` to the four-part `0.7.0.3`; `numeric_version()` in `build.rs` does that conversion.
 
 Verification commands:
 

@@ -9,6 +9,52 @@ fn main() {
         println!("cargo::rerun-if-changed={}", path.display(),);
         check_fluent_file(&path);
     }
+
+    // Only compiled when the build host is Windows; cross-compiling to Windows
+    // from another host simply ships without an embedded icon.
+    #[cfg(windows)]
+    embed_windows_resources();
+}
+
+#[cfg(windows)]
+fn embed_windows_resources() {
+    println!("cargo::rerun-if-changed=icons/forgejo-cli.ico");
+
+    let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    let mut res = winresource::WindowsResource::new();
+    res.set_icon("icons/forgejo-cli.ico");
+    res.set("ProductName", "Forgejo CLI");
+    res.set("FileDescription", "Forgejo CLI");
+    res.set("CompanyName", "Forgejo CLI contributors");
+    res.set("LegalCopyright", "Apache-2.0 OR MIT");
+    res.set("OriginalFilename", "forgejo-cli.exe");
+    res.set("ProductVersion", &version);
+    res.set("FileVersion", &version);
+
+    if let Some(numeric) = numeric_version(&version) {
+        res.set_version_info(winresource::VersionInfo::FILEVERSION, numeric);
+        res.set_version_info(winresource::VersionInfo::PRODUCTVERSION, numeric);
+    }
+
+    if let Err(err) = res.compile() {
+        // A missing resource compiler should not make `cargo test` unusable.
+        println!("cargo::warning=failed to embed the Windows icon: {err}");
+    }
+}
+
+/// Turns `0.7.0+win.3` into the 64-bit `0.7.0.3` resource version.
+#[cfg(windows)]
+fn numeric_version(version: &str) -> Option<u64> {
+    let (core, build) = version.split_once('+').unwrap_or((version, ""));
+    let mut parts = core.split('.').map(|part| part.parse::<u16>().ok());
+    let major = parts.next()??;
+    let minor = parts.next()??;
+    let patch = parts.next()??;
+    let build = build
+        .strip_prefix("win.")
+        .and_then(|n| n.parse::<u16>().ok())
+        .unwrap_or(0);
+    Some(((major as u64) << 48) | ((minor as u64) << 32) | ((patch as u64) << 16) | build as u64)
 }
 
 fn check_fluent_file(path: &std::path::Path) {

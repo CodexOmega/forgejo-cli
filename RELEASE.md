@@ -48,6 +48,23 @@ The installer embeds the binary and the PowerShell completion script. The
 release archives from `publish.yml` contain both `forgejo-cli` and the `fj`
 alias.
 
+## Icons
+
+`icons\logo.svg` is the source artwork. `icons\make-icons.py` rasterizes it with
+headless Edge and writes `forgejo-cli.ico`, `forgejo-cli.png`,
+`wizard-large.png`, and `wizard-small.png`; the generated files are committed so
+the build and CI need neither Python nor Pillow:
+
+```powershell
+python -m pip install pillow
+python icons\make-icons.py
+```
+
+`build.rs` embeds `icons\forgejo-cli.ico` (plus version info) into
+`forgejo-cli.exe` through `winresource`, and `installer\installer.iss` uses the
+same `.ico` for the setup executable and the two PNGs for the wizard. Rebuild
+the installer after changing any of them.
+
 ## Smoke test
 
 `scripts\smoke-test.ps1` exercises the auth additions without touching your

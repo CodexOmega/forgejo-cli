@@ -6,6 +6,7 @@
 ; Expected layout before compiling:
 ;   target\release\forgejo-cli.exe
 ;   completions\forgejo-cli.ps1
+;   icons\forgejo-cli.ico, icons\wizard-large.png, icons\wizard-small.png
 ;   WINDOWS.md
 ;   LICENSE-APACHE, LICENSE-MIT
 ;
@@ -21,6 +22,9 @@
 #define AppURL "https://codeberg.org/forgejo-contrib/forgejo-cli"
 #define ExeName "forgejo-cli.exe"
 #define AliasName "fj.exe"
+#define IconFile "..\icons\forgejo-cli.ico"
+#define WizardImage "..\icons\wizard-large.png"
+#define WizardSmallImage "..\icons\wizard-small.png"
 
 [Setup]
 AppId={{6F0F3C1E-7B2A-4C55-9A3E-2D9B1F4C8E11}
@@ -42,6 +46,9 @@ OutputBaseFilename=forgejo-cli-{#AppVersion}-windows-x86_64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile={#WizardImage}
+WizardSmallImageFile={#WizardSmallImage}
+SetupIconFile={#IconFile}
 ChangesEnvironment=yes
 CloseApplications=yes
 RestartApplications=no
