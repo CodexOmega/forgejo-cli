@@ -74,12 +74,15 @@ Source: "..\WINDOWS.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\completions\forgejo-cli.ps1"; DestDir: "{app}\completions"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Forgejo CLI Help"; Filename: "{app}\{#ExeName}"; Parameters: "--help"; WorkingDir: "{app}"
+; forgejo-cli is a console program: launching it directly from a shortcut opens
+; a console, prints --help, and exits before it can be read. Run it through the
+; command interpreter with /k so the window stays open.
+Name: "{group}\Forgejo CLI Help"; Filename: "{cmd}"; Parameters: "/k """"{app}\{#ExeName}"" --help"""; WorkingDir: "{app}"; IconFilename: "{app}\{#ExeName}"
 Name: "{group}\Forgejo CLI on the web"; Filename: "{#AppURL}"
 Name: "{group}\Uninstall Forgejo CLI"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\{#ExeName}"; Parameters: "--help"; Description: "Show Forgejo CLI help"; Flags: postinstall nowait skipifsilent
+Filename: "{cmd}"; Parameters: "/k """"{app}\{#ExeName}"" --help"""; Description: "Show Forgejo CLI help"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\{#AliasName}"
