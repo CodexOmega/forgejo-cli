@@ -5,6 +5,9 @@
 /completions
 /build.log
 /iscc.log
+/.gitignore
+/AGENTS.md
+/icons
 
 # Nix output
 /result*
